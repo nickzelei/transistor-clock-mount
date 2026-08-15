@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Generates the transistor clock wall-mount bracket as SVG + DXF (inches).
+
+Geometry is built once as a list of primitive shapes, then rendered to both
+SVG (for preview) and DXF R12 (for the CNC service) from the same source.
+"""
+import math
+
+# ---- Parameters (inches) ----
+BOARD_W, BOARD_H = 10.0, 11.3
+# Uniform margin on all four sides for a clean, picture-frame look.
+# Keyholes live in the LEFT/RIGHT margin strips (which run the board's full
+# height) rather than stealing extra height from the top, so the reveal
+# around the board stays the same width on every side.
+MARGIN = 0.75
+MARGIN_LEFT = MARGIN_RIGHT = MARGIN_TOP = MARGIN_BOTTOM = MARGIN
+PLATE_W = BOARD_W + MARGIN_LEFT + MARGIN_RIGHT
+PLATE_H = BOARD_H + MARGIN_TOP + MARGIN_BOTTOM
+PLATE_CORNER_R = 0.375
+
+# Board-relative hole centers (origin = board top-left, x right, y down)
+# X assumed symmetric inset from left/right edges (low-risk assumption).
+# Y values are PLACEHOLDERS pending real measurement from the physical board.
+HOLE_INSET_X = 0.4
+TOP_HOLE_Y = 2.5      # PLACEHOLDER: "below LED array" pair
+BOTTOM_HOLE_Y = BOARD_H - 0.4  # PLACEHOLDER: bottom pair, 0.4" up from bottom edge
+
+SLOT_WIDTH = 0.3125   # 5/16" slot width (perpendicular to travel)
+SLOT_LENGTH = 0.75    # total slot length including rounded ends
+
+CABLE_HOLE_D = 0.5
+CABLE_HOLE_BOARD_X = 1.2
+CABLE_HOLE_BOARD_Y = BOTTOM_HOLE_Y - 0.4  # near bottom-left power terminal area
+
+# Keyholes sit centered in the left/right margin strips, clear of the board
+# footprint entirely (no risk of the wall screw reaching board components).
+KEYHOLE_Y = 3.0            # plate-relative y of the large entry circle center
+KEYHOLE_ENTRY_D = 0.4
+KEYHOLE_SLOT_LEN = 0.55    # from entry circle center down to narrow-slot resting point
+KEYHOLE_SLOT_W = 0.15
+
+
+def b2p(x, y):
+    """board-relative -> plate-relative"""
+    return (x + MARGIN_LEFT, y + MARGIN_TOP)
+
+
+# ---- Geometry primitives (plate-relative inches, y-down) ----
+# Each shape is a dict: {"type": ..., ...params}
+def build_shapes():
+    shapes = []
+
+    shapes.append({"type": "rrect", "x": 0, "y": 0, "w": PLATE_W, "h": PLATE_H, "r": PLATE_CORNER_R})
+
+    tl = b2p(HOLE_INSET_X, TOP_HOLE_Y)
+    tr = b2p(BOARD_W - HOLE_INSET_X, TOP_HOLE_Y)
+    bl = b2p(HOLE_INSET_X, BOTTOM_HOLE_Y)
+    br = b2p(BOARD_W - HOLE_INSET_X, BOTTOM_HOLE_Y)
+    for (cx, cy) in (tl, tr, bl, br):
+        shapes.append({"type": "vslot", "cx": cx, "cy": cy, "w": SLOT_WIDTH, "len": SLOT_LENGTH})
+
+    cab = b2p(CABLE_HOLE_BOARD_X, CABLE_HOLE_BOARD_Y)
+    shapes.append({"type": "circle", "cx": cab[0], "cy": cab[1], "r": CABLE_HOLE_D / 2})
+
+    # Keyholes centered in the left/right margin strips (outside the board's
+    # x-range entirely), so they never land behind board components.
+    kx_l = MARGIN_LEFT / 2
+    kx_r = PLATE_W - MARGIN_RIGHT / 2
+    for kx in (kx_l, kx_r):
+        r_big = KEYHOLE_ENTRY_D / 2
+        w2 = KEYHOLE_SLOT_W / 2
+        y_bottom = KEYHOLE_Y + KEYHOLE_SLOT_LEN
+        shapes.append({"type": "circle", "cx": kx, "cy": KEYHOLE_Y, "r": r_big})
+        shapes.append({"type": "rect", "x": kx - w2, "y": KEYHOLE_Y, "w": KEYHOLE_SLOT_W, "h": KEYHOLE_SLOT_LEN})
+        shapes.append({"type": "circle", "cx": kx, "cy": y_bottom, "r": w2})
+
+    refpts = dict(tl=tl, tr=tr, bl=bl, br=br, cable=cab, key_l=(kx_l, KEYHOLE_Y), key_r=(kx_r, KEYHOLE_Y))
+    return shapes, refpts
+
+
+# ---- SVG rendering ----
+def shape_to_svg(s):
+    if s["type"] == "rrect":
+        return (f'<rect x="{s["x"]:.4f}" y="{s["y"]:.4f}" width="{s["w"]:.4f}" height="{s["h"]:.4f}" '
+                f'rx="{s["r"]:.4f}" ry="{s["r"]:.4f}" />')
+    if s["type"] == "rect":
+        return f'<rect x="{s["x"]:.4f}" y="{s["y"]:.4f}" width="{s["w"]:.4f}" height="{s["h"]:.4f}" />'
+    if s["type"] == "circle":
+        return f'<circle cx="{s["cx"]:.4f}" cy="{s["cy"]:.4f}" r="{s["r"]:.4f}" />'
+    if s["type"] == "vslot":
+        r = s["w"] / 2
+        top = s["cy"] - s["len"] / 2 + r
+        bot = s["cy"] + s["len"] / 2 - r
+        x0, x1 = s["cx"] - r, s["cx"] + r
+        d = (f"M {x0:.4f},{top:.4f} A {r:.4f},{r:.4f} 0 0 1 {x1:.4f},{top:.4f} "
+             f"L {x1:.4f},{bot:.4f} A {r:.4f},{r:.4f} 0 0 1 {x0:.4f},{bot:.4f} Z")
+        return f'<path d="{d}" />'
+    raise ValueError(s["type"])
+
+
+def write_cut_svg(path, shapes):
+    body = "\n  ".join(shape_to_svg(s) for s in shapes)
+    svg = f"""<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="{PLATE_W}in" height="{PLATE_H}in"
+     viewBox="0 0 {PLATE_W} {PLATE_H}">
+  <g fill="none" stroke="#000000" stroke-width="0.01">
+  {body}
+  </g>
+</svg>
+"""
+    with open(path, "w") as f:
+        f.write(svg)
+
+
+def write_preview_svg(path, shapes, pts):
+    body = "\n  ".join(shape_to_svg(s) for s in shapes)
+    bx, by = b2p(0, 0)
+    ref = (f'<rect x="{bx:.4f}" y="{by:.4f}" width="{BOARD_W:.4f}" height="{BOARD_H:.4f}" '
+           f'fill="none" stroke="#cc0000" stroke-width="0.03" stroke-dasharray="0.08,0.06" />')
+    led_band = (f'<rect x="{bx+0.5:.4f}" y="{by+0.3:.4f}" width="{BOARD_W-1.0:.4f}" height="1.4" '
+                f'fill="#ffdddd" stroke="#cc0000" stroke-width="0.02" opacity="0.5" />')
+    led_label = (f'<text x="{bx+BOARD_W/2:.4f}" y="{by+1.1:.4f}" font-size="0.35" text-anchor="middle" '
+                 f'fill="#cc0000" stroke="none">LED digit row (approx)</text>')
+
+    labels = []
+    for name, (x, y) in [("TOP-L", pts["tl"]), ("TOP-R", pts["tr"]), ("BOT-L", pts["bl"]), ("BOT-R", pts["br"])]:
+        labels.append(f'<text x="{x:.4f}" y="{y - 0.3:.4f}" font-size="0.25" text-anchor="middle" '
+                       f'fill="#0000cc" stroke="none">{name}</text>')
+    cab_x, cab_y = pts["cable"]
+    labels.append(f'<text x="{cab_x:.4f}" y="{cab_y - 0.35:.4f}" font-size="0.22" text-anchor="middle" '
+                   f'fill="#008800" stroke="none">cable</text>')
+
+    svg = f"""<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="{PLATE_W}in" height="{PLATE_H}in"
+     viewBox="0 0 {PLATE_W} {PLATE_H}">
+  <rect x="0" y="0" width="{PLATE_W}" height="{PLATE_H}" fill="#eeeeee" stroke="none"/>
+  <g fill="#ffffff" stroke="#000000" stroke-width="0.02">
+  {body}
+  </g>
+  {ref}
+  {led_band}
+  {led_label}
+  {"".join(labels)}
+</svg>
+"""
+    with open(path, "w") as f:
+        f.write(svg)
+
+
+# ---- DXF R12 rendering ----
+class DxfWriter:
+    def __init__(self):
+        self.lines = []
+
+    def add(self, code, value):
+        self.lines.append(str(code))
+        self.lines.append(str(value))
+
+    def line(self, x0, y0, x1, y1, layer="CUT"):
+        self.add(0, "LINE")
+        self.add(8, layer)
+        self.add(10, f"{x0:.5f}"); self.add(20, f"{y0:.5f}"); self.add(30, "0.0")
+        self.add(11, f"{x1:.5f}"); self.add(21, f"{y1:.5f}"); self.add(31, "0.0")
+
+    def circle(self, cx, cy, r, layer="CUT"):
+        self.add(0, "CIRCLE")
+        self.add(8, layer)
+        self.add(10, f"{cx:.5f}"); self.add(20, f"{cy:.5f}"); self.add(30, "0.0")
+        self.add(40, f"{r:.5f}")
+
+    def arc(self, cx, cy, r, start_deg, end_deg, layer="CUT"):
+        self.add(0, "ARC")
+        self.add(8, layer)
+        self.add(10, f"{cx:.5f}"); self.add(20, f"{cy:.5f}"); self.add(30, "0.0")
+        self.add(40, f"{r:.5f}")
+        self.add(50, f"{start_deg:.5f}"); self.add(51, f"{end_deg:.5f}")
+
+    def text(self):
+        header = ["0", "SECTION", "2", "HEADER",
+                  "9", "$INSUNITS", "70", "1",  # 1 = inches
+                  "0", "ENDSEC",
+                  "0", "SECTION", "2", "TABLES",
+                  "0", "TABLE", "2", "LAYER", "70", "1",
+                  "0", "LAYER", "2", "CUT", "70", "0", "62", "7", "6", "CONTINUOUS",
+                  "0", "ENDTAB",
+                  "0", "ENDSEC",
+                  "0", "SECTION", "2", "ENTITIES"]
+        footer = ["0", "ENDSEC", "0", "EOF"]
+        return "\n".join(header + self.lines + footer) + "\n"
+
+
+def flip_y(y):
+    """SVG uses y-down; DXF/CAD convention is y-up. Flip so 'up' stays up."""
+    return PLATE_H - y
+
+
+def shape_to_dxf(s, w):
+    if s["type"] in ("rrect", "rect"):
+        x, y, ww, hh = s["x"], s["y"], s["w"], s["h"]
+        r = s.get("r", 0)
+        x0, x1 = x, x + ww
+        y0, y1 = y, y + hh  # y0 = top (svg), y1 = bottom (svg)
+        if r <= 0:
+            corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            for i in range(4):
+                ax, ay = corners[i]
+                bx, by = corners[(i + 1) % 4]
+                w.line(ax, flip_y(ay), bx, flip_y(by))
+        else:
+            # Rounded rect: 4 straight edges + 4 corner arcs (svg y-down coords, flipped at emit time)
+            w.line(x0 + r, flip_y(y0), x1 - r, flip_y(y0))
+            w.line(x1, flip_y(y0 + r), x1, flip_y(y1 - r))
+            w.line(x1 - r, flip_y(y1), x0 + r, flip_y(y1))
+            w.line(x0, flip_y(y1 - r), x0, flip_y(y0 + r))
+            # Corner arcs: DXF angles are CCW in standard (now y-up) coordinates.
+            w.arc(x1 - r, flip_y(y0 + r), r, 0, 90)      # top-right
+            w.arc(x0 + r, flip_y(y0 + r), r, 90, 180)    # top-left
+            w.arc(x0 + r, flip_y(y1 - r), r, 180, 270)   # bottom-left
+            w.arc(x1 - r, flip_y(y1 - r), r, 270, 360)   # bottom-right
+        return
+    if s["type"] == "circle":
+        w.circle(s["cx"], flip_y(s["cy"]), s["r"])
+        return
+    if s["type"] == "vslot":
+        r = s["w"] / 2
+        cx, cy = s["cx"], s["cy"]
+        top = cy - s["len"] / 2 + r   # svg-y of top arc center
+        bot = cy + s["len"] / 2 - r   # svg-y of bottom arc center
+        x0, x1 = cx - r, cx + r
+        # straight sides
+        w.line(x0, flip_y(top), x0, flip_y(bot))
+        w.line(x1, flip_y(bot), x1, flip_y(top))
+        # end caps (half circles) in flipped (y-up) coords
+        w.arc(cx, flip_y(top), r, 0, 180)     # top cap (svg-up = flipped-y up = angles 0-180 is upper half)
+        w.arc(cx, flip_y(bot), r, 180, 360)   # bottom cap
+        return
+    raise ValueError(s["type"])
+
+
+def write_dxf(path, shapes):
+    w = DxfWriter()
+    for s in shapes:
+        shape_to_dxf(s, w)
+    with open(path, "w") as f:
+        f.write(w.text())
+
+
+if __name__ == "__main__":
+    shapes, pts = build_shapes()
+    write_cut_svg("transistor_clock_mount_CUT.svg", shapes)
+    write_preview_svg("transistor_clock_mount_PREVIEW.svg", shapes, pts)
+    write_dxf("transistor_clock_mount.dxf", shapes)
+    print(f"Plate size: {PLATE_W}in x {PLATE_H}in")
+    print("Wrote CUT.svg, PREVIEW.svg, and .dxf")
