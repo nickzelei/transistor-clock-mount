@@ -67,15 +67,28 @@ def build_shapes():
     kx_l = MARGIN_LEFT / 2
     kx_r = PLATE_W - MARGIN_RIGHT / 2
     for kx in (kx_l, kx_r):
-        r_big = KEYHOLE_ENTRY_D / 2
-        w2 = KEYHOLE_SLOT_W / 2
-        y_bottom = KEYHOLE_Y + KEYHOLE_SLOT_LEN
-        shapes.append({"type": "circle", "cx": kx, "cy": KEYHOLE_Y, "r": r_big})
-        shapes.append({"type": "rect", "x": kx - w2, "y": KEYHOLE_Y, "w": KEYHOLE_SLOT_W, "h": KEYHOLE_SLOT_LEN})
-        shapes.append({"type": "circle", "cx": kx, "cy": y_bottom, "r": w2})
+        shapes.append({
+            "type": "keyhole", "cx": kx,
+            "y1": KEYHOLE_Y, "r1": KEYHOLE_ENTRY_D / 2,
+            "y2": KEYHOLE_Y + KEYHOLE_SLOT_LEN, "r2": KEYHOLE_SLOT_W / 2,
+        })
 
     refpts = dict(tl=tl, tr=tr, bl=bl, br=br, cable=cab, key_l=(kx_l, KEYHOLE_Y), key_r=(kx_r, KEYHOLE_Y))
     return shapes, refpts
+
+
+def keyhole_geometry(cx, y1, r1, y2, r2):
+    """Single-contour keyhole: big circle (y1,r1) joined to small circle (y2,r2)
+    by vertical lines tangent to the small circle. Returns the four key points
+    (svg y-down coords) plus the two shoulder points where circle meets line.
+    Requires r1 > r2 and y2 > y1."""
+    shoulder_dy = math.sqrt(r1 * r1 - r2 * r2)
+    shoulder_y = y1 + shoulder_dy
+    left_shoulder = (cx - r2, shoulder_y)
+    right_shoulder = (cx + r2, shoulder_y)
+    left_bottom = (cx - r2, y2)
+    right_bottom = (cx + r2, y2)
+    return left_shoulder, right_shoulder, left_bottom, right_bottom
 
 
 # ---- SVG rendering ----
@@ -94,6 +107,11 @@ def shape_to_svg(s):
         x0, x1 = s["cx"] - r, s["cx"] + r
         d = (f"M {x0:.4f},{top:.4f} A {r:.4f},{r:.4f} 0 0 1 {x1:.4f},{top:.4f} "
              f"L {x1:.4f},{bot:.4f} A {r:.4f},{r:.4f} 0 0 1 {x0:.4f},{bot:.4f} Z")
+        return f'<path d="{d}" />'
+    if s["type"] == "keyhole":
+        ls, rs, lb, rb = keyhole_geometry(s["cx"], s["y1"], s["r1"], s["y2"], s["r2"])
+        d = (f"M {ls[0]:.4f},{ls[1]:.4f} A {s['r1']:.4f},{s['r1']:.4f} 0 1 1 {rs[0]:.4f},{rs[1]:.4f} "
+             f"L {rb[0]:.4f},{rb[1]:.4f} A {s['r2']:.4f},{s['r2']:.4f} 0 0 1 {lb[0]:.4f},{lb[1]:.4f} Z")
         return f'<path d="{d}" />'
     raise ValueError(s["type"])
 
@@ -233,6 +251,25 @@ def shape_to_dxf(s, w):
         # end caps (half circles) in flipped (y-up) coords
         w.arc(cx, flip_y(top), r, 0, 180)     # top cap (svg-up = flipped-y up = angles 0-180 is upper half)
         w.arc(cx, flip_y(bot), r, 180, 360)   # bottom cap
+        return
+    if s["type"] == "keyhole":
+        cx, y1, r1, y2, r2 = s["cx"], s["y1"], s["r1"], s["y2"], s["r2"]
+        ls, rs, lb, rb = keyhole_geometry(cx, y1, r1, y2, r2)
+        c1 = (cx, flip_y(y1))
+        c2 = (cx, flip_y(y2))
+        ls_f, rs_f = (ls[0], flip_y(ls[1])), (rs[0], flip_y(rs[1]))
+        lb_f, rb_f = (lb[0], flip_y(lb[1])), (rb[0], flip_y(rb[1]))
+
+        def ang(center, pt):
+            return math.degrees(math.atan2(pt[1] - center[1], pt[0] - center[0])) % 360
+
+        # straight sides, tangent to the small circle
+        w.line(*ls_f, *lb_f)
+        w.line(*rb_f, *rs_f)
+        # top cap: major arc (over the top) from right-shoulder to left-shoulder
+        w.arc(c1[0], c1[1], r1, ang(c1, rs_f), ang(c1, ls_f))
+        # bottom cap: semicircle (under the bottom) from right-bottom to left-bottom
+        w.arc(c2[0], c2[1], r2, ang(c2, rb_f), ang(c2, lb_f))
         return
     raise ValueError(s["type"])
 
