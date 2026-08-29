@@ -402,8 +402,10 @@ def shape_to_dxf(s: Shape, w: DxfWriter) -> None:
         w.line(*rb_f, *rs_f)
         # top cap: major arc (over the top) from right-shoulder to left-shoulder
         w.arc(c1[0], c1[1], r1, ang(c1, rs_f), ang(c1, ls_f))
-        # bottom cap: semicircle (under the bottom) from right-bottom to left-bottom
-        w.arc(c2[0], c2[1], r2, ang(c2, rb_f), ang(c2, lb_f))
+        # bottom cap: semicircle (under the bottom). DXF arcs sweep CCW, so go
+        # left-bottom -> right-bottom (180 -> 360), passing through 270 (the
+        # bottom). The reverse order sweeps the top half and pinches the slot.
+        w.arc(c2[0], c2[1], r2, ang(c2, lb_f), ang(c2, rb_f))
         return
     raise ValueError(s["type"])
 
