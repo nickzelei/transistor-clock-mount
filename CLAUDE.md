@@ -43,13 +43,19 @@ Three outputs, same shape list:
   and calls `flip_y()` at emit time. DXF arc angles are CCW in the flipped (y-up) frame — the
   angle bookkeeping in the `vslot`/`keyhole`/`rrect` DXF branches depends on this.
 
-## Placeholder dimensions
+## Measured vs. placeholder dimensions
 
-Several constants are explicitly marked `PLACEHOLDER` (`TOP_HOLE_Y`, `BOTTOM_HOLE_Y`, and the
-`HOLE_INSET_X` symmetry assumption) pending real measurement of the physical board. When
-given actual measurements, update these constants and rerun `mise run build`.
-`transistor_clock_manual.pdf` and `IMG_5929.jpeg` are the reference material for those
-measurements.
+The board outline (`BOARD_W`/`BOARD_H` = 254 mm x 287 mm) and the four `MOUNT_HOLES` centers
+are measured from the physical board (2026-08-29) and are no longer placeholders. The four
+holes are asymmetric, so each center is listed explicitly in the `MOUNT_HOLES` dict in
+board-relative inches; the `mm()` helper converts the tape-measure numbers. PCB holes are
+4 mm; the plate cuts M3-clearance-wide (`SLOT_WIDTH`) vertical slots at those centers for
+hand-assembly play.
+
+Still a `PLACEHOLDER`: the cable pass-through (`CABLE_HOLE_BOARD_X`, and `CABLE_HOLE_BOARD_Y`
+which is derived from the bottom-left mount). When given a real measurement, update these and
+rerun `mise run build`. `transistor_clock_manual.pdf` and `IMG_5929.jpeg` are the reference
+material.
 
 Design intent worth preserving: the reveal margin is uniform on all four sides, and keyholes
 sit centered in the left/right margin strips (outside the board's x-range) so a wall screw

@@ -6,8 +6,15 @@ SVG (for preview) and DXF R12 (for the CNC service) from the same source.
 """
 import math
 
+
+def mm(v):
+    """millimeters -> inches (all geometry in this file is in inches)"""
+    return v / 25.4
+
+
 # ---- Parameters (inches) ----
-BOARD_W, BOARD_H = 10.0, 11.3
+# Physical board measures 254 mm x 287 mm.
+BOARD_W, BOARD_H = mm(254), mm(287)
 # Uniform margin on all four sides for a clean, picture-frame look.
 # Keyholes live in the LEFT/RIGHT margin strips (which run the board's full
 # height) rather than stealing extra height from the top, so the reveal
@@ -18,19 +25,25 @@ PLATE_W = BOARD_W + MARGIN_LEFT + MARGIN_RIGHT
 PLATE_H = BOARD_H + MARGIN_TOP + MARGIN_BOTTOM
 PLATE_CORNER_R = 0.375
 
-# Board-relative hole centers (origin = board top-left, x right, y down)
-# X assumed symmetric inset from left/right edges (low-risk assumption).
-# Y values are PLACEHOLDERS pending real measurement from the physical board.
-HOLE_INSET_X = 0.4
-TOP_HOLE_Y = 2.5      # PLACEHOLDER: "below LED array" pair
-BOTTOM_HOLE_Y = BOARD_H - 0.4  # PLACEHOLDER: bottom pair, 0.4" up from bottom edge
+# Board-relative mounting-hole centers (origin = board top-left, x right, y down).
+# Measured 2026-08-29 from the physical board: mm from each hole center to its
+# two nearest edges, converted here to inches. The four holes are NOT symmetric
+# left-to-right (each has its own edge inset), so every center is given explicitly.
+MOUNT_HOLES = {
+    "tl": (mm(45),            mm(48.5)),
+    "tr": (BOARD_W - mm(42),  mm(48.5)),
+    "bl": (mm(38),            BOARD_H - mm(11)),
+    "br": (BOARD_W - mm(31.5),  BOARD_H - mm(11)),
+}
 
-SLOT_WIDTH = 0.3125   # 5/16" slot width (perpendicular to travel)
+# PCB holes are 4 mm; the plate uses M3-clearance-wide vertical slots so the
+# board can shift slightly during hand assembly.
+SLOT_WIDTH = mm(3.4)  # ~0.134" M3 clearance (perpendicular to travel)
 SLOT_LENGTH = 0.75    # total slot length including rounded ends
 
 CABLE_HOLE_D = 0.5
-CABLE_HOLE_BOARD_X = 1.2
-CABLE_HOLE_BOARD_Y = BOTTOM_HOLE_Y - 0.4  # near bottom-left power terminal area
+CABLE_HOLE_BOARD_X = 1.2  # PLACEHOLDER: cable pass-through not yet measured
+CABLE_HOLE_BOARD_Y = MOUNT_HOLES["bl"][1] - 0.4  # near bottom-left power terminal
 
 # Keyholes sit centered in the left/right margin strips, clear of the board
 # footprint entirely (no risk of the wall screw reaching board components).
@@ -52,10 +65,10 @@ def build_shapes():
 
     shapes.append({"type": "rrect", "x": 0, "y": 0, "w": PLATE_W, "h": PLATE_H, "r": PLATE_CORNER_R})
 
-    tl = b2p(HOLE_INSET_X, TOP_HOLE_Y)
-    tr = b2p(BOARD_W - HOLE_INSET_X, TOP_HOLE_Y)
-    bl = b2p(HOLE_INSET_X, BOTTOM_HOLE_Y)
-    br = b2p(BOARD_W - HOLE_INSET_X, BOTTOM_HOLE_Y)
+    tl = b2p(*MOUNT_HOLES["tl"])
+    tr = b2p(*MOUNT_HOLES["tr"])
+    bl = b2p(*MOUNT_HOLES["bl"])
+    br = b2p(*MOUNT_HOLES["br"])
     for (cx, cy) in (tl, tr, bl, br):
         shapes.append({"type": "vslot", "cx": cx, "cy": cy, "w": SLOT_WIDTH, "len": SLOT_LENGTH})
 
