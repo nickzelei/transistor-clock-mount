@@ -92,9 +92,9 @@ MOUNT_HOLES = {
     "br": (BOARD_W - mm(31.5), BOARD_H - mm(11)),
 }
 
-# PCB holes are 4 mm; the plate uses M3-clearance-wide vertical slots so the
-# board can shift slightly during hand assembly.
-SLOT_WIDTH = mm(3.4)  # ~0.134" M3 clearance (perpendicular to travel)
+# PCB holes are 4 mm and the kit screws are M4; the plate uses M4-clearance-wide
+# vertical slots so the board can shift slightly during hand assembly.
+SLOT_WIDTH = mm(4.5)  # ~0.177" M4 clearance (perpendicular to travel)
 SLOT_LENGTH = 0.75  # total slot length including rounded ends
 
 CABLE_HOLE_D = 0.5

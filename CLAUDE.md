@@ -64,8 +64,8 @@ The board outline (`BOARD_W`/`BOARD_H` = 254 mm x 287 mm) and the four `MOUNT_HO
 are measured from the physical board (2026-08-29) and are no longer placeholders. The four
 holes are asymmetric, so each center is listed explicitly in the `MOUNT_HOLES` dict in
 board-relative inches; the `mm()` helper converts the tape-measure numbers. PCB holes are
-4 mm; the plate cuts M3-clearance-wide (`SLOT_WIDTH`) vertical slots at those centers for
-hand-assembly play.
+4 mm and the kit standoff screws are M4; the plate cuts M4-clearance-wide (`SLOT_WIDTH`)
+vertical slots at those centers for hand-assembly play.
 
 Still a `PLACEHOLDER`: the cable pass-through (`CABLE_HOLE_BOARD_X`, and `CABLE_HOLE_BOARD_Y`
 which is derived from the bottom-left mount). When given a real measurement, update these and
