@@ -1,10 +1,21 @@
 [tools]
 # design.py uses only the Python standard library (math); any modern 3.x works.
 python = "3.12"
+# uv runs the script; ruff lints/formats it.
+uv = "0.11.19"
+ruff = "0.16.5"
 
 [tasks.build]
 description = "Regenerate the CUT.svg, PREVIEW.svg, and .dxf from design.py"
-run = "python3 design.py"
+run = "uv run design.py"
+
+[tasks.lint]
+description = "Check formatting and lint design.py with ruff"
+run = ["ruff format --check design.py", "ruff check design.py"]
+
+[tasks.fmt]
+description = "Auto-format and auto-fix design.py with ruff"
+run = ["ruff format design.py", "ruff check --fix design.py"]
 
 [tasks.preview]
 description = "Rasterize the preview SVG to PNG (needs Inkscape from the Brewfile)"

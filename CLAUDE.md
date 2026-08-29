@@ -10,12 +10,18 @@ emits three artifacts consumed by a CNC cutting service and by humans checking t
 
 ## Commands
 
+`mise` provisions the toolchain (`python`, `uv`, `ruff`) — run `mise install` once.
+
 - `mise run build` — run `design.py`, regenerating `transistor_clock_mount_CUT.svg`,
-  `_PREVIEW.svg`, and `transistor_clock_mount.dxf`. Equivalent to `python3 design.py`.
+  `_PREVIEW.svg`, and `transistor_clock_mount.dxf`. Equivalent to `uv run design.py`.
+- `mise run lint` — `ruff format --check` + `ruff check` on `design.py`.
+- `mise run fmt` — `ruff format` + `ruff check --fix` on `design.py`.
 - `mise run preview` — rasterize `_PREVIEW.svg` to `_PREVIEW.png` via Inkscape
   (`brew bundle` installs the Inkscape cask from the `Brewfile`).
 
-`design.py` uses only the standard library (`math`); no virtualenv or `pip install` needed.
+`design.py` uses only the standard library (`math`); `uv run` needs no lockfile or
+`pip install`. Ruff config lives in `ruff.toml` (100-col lines; the DXF header list in
+`DxfWriter.text()` is fenced with `# fmt: off` to keep group-code/value pairs on one line).
 There are no tests — verification is visual, via `_PREVIEW.svg`/`.png`.
 
 ## Architecture

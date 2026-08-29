@@ -1,0 +1,6 @@
+# design.py has wide f-strings building SVG path data; 100 keeps them on one line.
+line-length = 100
+
+[lint]
+# Defaults (E, F) plus: bugbear, comprehensions, pyupgrade, isort.
+extend-select = ["B", "C4", "I", "UP"]
