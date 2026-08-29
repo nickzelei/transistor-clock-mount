@@ -42,8 +42,11 @@ SLOT_WIDTH = mm(3.4)  # ~0.134" M3 clearance (perpendicular to travel)
 SLOT_LENGTH = 0.75    # total slot length including rounded ends
 
 CABLE_HOLE_D = 0.5
-CABLE_HOLE_BOARD_X = 1.2  # PLACEHOLDER: cable pass-through not yet measured
-CABLE_HOLE_BOARD_Y = MOUNT_HOLES["bl"][1] - 0.4  # near bottom-left power terminal
+# Cable pass-through tucked into the board's bottom-left corner: center 0.4" in
+# from both the left and bottom edges, so the 0.25"-radius hole stays fully
+# inside the board footprint with 0.15" of edge clearance. Not a measured feature.
+CABLE_HOLE_BOARD_X = 0.4
+CABLE_HOLE_BOARD_Y = BOARD_H - 0.4
 
 # Keyholes sit centered in the left/right margin strips, clear of the board
 # footprint entirely (no risk of the wall screw reaching board components).
