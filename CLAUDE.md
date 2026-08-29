@@ -10,26 +10,31 @@ emits three artifacts consumed by a CNC cutting service and by humans checking t
 
 ## Commands
 
-`mise` provisions the toolchain (`python`, `uv`, `ruff`) — run `mise install` once.
+`mise` provisions the toolchain (`python`, `uv`, `ruff`, `ty`) — run `mise install` once.
+`uv`/`ruff`/`ty` versions are pinned in `mise.toml`.
 
 - `mise run build` — run `design.py`, regenerating `transistor_clock_mount_CUT.svg`,
   `_PREVIEW.svg`, and `transistor_clock_mount.dxf`. Equivalent to `uv run design.py`.
 - `mise run lint` — `ruff format --check` + `ruff check` on `design.py`.
 - `mise run fmt` — `ruff format` + `ruff check --fix` on `design.py`.
+- `mise run typecheck` — `ty check design.py`. Kept separate from `lint` because `ty` is
+  pre-1.0 preview software; an upgrade quirk shouldn't block `build`.
 - `mise run preview` — rasterize `_PREVIEW.svg` to `_PREVIEW.png` via Inkscape
   (`brew bundle` installs the Inkscape cask from the `Brewfile`).
 
-`design.py` uses only the standard library (`math`); `uv run` needs no lockfile or
+`design.py` uses only the standard library (`math` + `typing`); `uv run` needs no lockfile or
 `pip install`. Ruff config lives in `ruff.toml` (100-col lines; the DXF header list in
 `DxfWriter.text()` is fenced with `# fmt: off` to keep group-code/value pairs on one line).
-There are no tests — verification is visual, via `_PREVIEW.svg`/`.png`.
+There are no tests — verification is visual (via `_PREVIEW.svg`/`.png`) plus `ty` for types.
 
 ## Architecture
 
-Geometry is defined **once** in `build_shapes()` as a flat list of primitive dicts
-(`rrect`, `rect`, `circle`, `vslot`, `keyhole`), then rendered independently to each output
-format by `shape_to_svg()` and `shape_to_dxf()`. Adding or changing a feature means editing
-`build_shapes()` and, if it's a new primitive type, adding a branch to both render functions.
+Geometry is defined **once** in `build_shapes()` as a flat list of primitive dicts, each a
+`TypedDict` (`RRect`, `Rect`, `Circle`, `VSlot`, `Keyhole`) tagged by a `Literal` `"type"`
+field and unioned as `Shape`. `shape_to_svg()` and `shape_to_dxf()` dispatch on that tag with
+`if s["type"] == ...` chains (which `ty` narrows — `in (...)` tuples do NOT narrow, so keep
+the `==` form). Adding a feature means editing `build_shapes()` and, for a new primitive,
+adding a `TypedDict` + a `Shape` union member + a branch in both render functions.
 `keyhole_geometry()` is shared math used by both renderers.
 
 Three outputs, same shape list:

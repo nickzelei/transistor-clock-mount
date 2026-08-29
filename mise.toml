@@ -1,9 +1,12 @@
 [tools]
 # design.py uses only the Python standard library (math); any modern 3.x works.
 python = "3.12"
-# uv runs the script; ruff lints/formats it.
+# uv runs the script; ruff lints/formats it; ty type-checks it.
+# ty is pre-1.0 preview software: pinned, and kept out of `lint` so an upgrade
+# quirk can't block `build`. Run `mise run typecheck` explicitly.
 uv = "0.11.19"
 ruff = "0.16.5"
+ty = "0.0.75"
 
 [tasks.build]
 description = "Regenerate the CUT.svg, PREVIEW.svg, and .dxf from design.py"
@@ -12,6 +15,10 @@ run = "uv run design.py"
 [tasks.lint]
 description = "Check formatting and lint design.py with ruff"
 run = ["ruff format --check design.py", "ruff check design.py"]
+
+[tasks.typecheck]
+description = "Type-check design.py with ty (Astral, preview)"
+run = "ty check design.py"
 
 [tasks.fmt]
 description = "Auto-format and auto-fix design.py with ruff"

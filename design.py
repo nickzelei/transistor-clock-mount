@@ -6,11 +6,62 @@ SVG (for preview) and DXF R12 (for the CNC service) from the same source.
 """
 
 import math
+from typing import Literal, TypedDict
 
 
-def mm(v):
+def mm(v: float) -> float:
     """millimeters -> inches (all geometry in this file is in inches)"""
     return v / 25.4
+
+
+# ---- Shape primitive types ----
+# build_shapes() emits a flat list of these dicts; shape_to_svg()/shape_to_dxf()
+# dispatch on the "type" tag. Every coordinate/length is plate-relative inches.
+Point = tuple[float, float]
+
+
+class RRect(TypedDict):
+    type: Literal["rrect"]
+    x: float
+    y: float
+    w: float
+    h: float
+    r: float  # corner radius
+
+
+class Rect(TypedDict):
+    type: Literal["rect"]
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class Circle(TypedDict):
+    type: Literal["circle"]
+    cx: float
+    cy: float
+    r: float
+
+
+class VSlot(TypedDict):
+    type: Literal["vslot"]
+    cx: float
+    cy: float
+    w: float  # slot width, perpendicular to travel
+    len: float  # total length including the rounded ends
+
+
+class Keyhole(TypedDict):
+    type: Literal["keyhole"]
+    cx: float
+    y1: float  # entry-circle center y
+    r1: float  # entry-circle radius
+    y2: float  # narrow-slot resting-point y
+    r2: float  # narrow-slot radius
+
+
+Shape = RRect | Rect | Circle | VSlot | Keyhole
 
 
 # ---- Parameters (inches) ----
@@ -57,18 +108,18 @@ KEYHOLE_SLOT_LEN = 0.55  # from entry circle center down to narrow-slot resting 
 KEYHOLE_SLOT_W = 0.15
 
 
-def b2p(x, y):
+def b2p(x: float, y: float) -> Point:
     """board-relative -> plate-relative"""
     return (x + MARGIN_LEFT, y + MARGIN_TOP)
 
 
 # ---- Geometry primitives (plate-relative inches, y-down) ----
 # Each shape is a dict: {"type": ..., ...params}
-def build_shapes():
-    shapes = []
+def build_shapes() -> tuple[list[Shape], dict[str, Point]]:
+    shapes: list[Shape] = []
 
     shapes.append(
-        {"type": "rrect", "x": 0, "y": 0, "w": PLATE_W, "h": PLATE_H, "r": PLATE_CORNER_R}
+        {"type": "rrect", "x": 0.0, "y": 0.0, "w": PLATE_W, "h": PLATE_H, "r": PLATE_CORNER_R}
     )
 
     tl = b2p(*MOUNT_HOLES["tl"])
@@ -109,7 +160,9 @@ def build_shapes():
     return shapes, refpts
 
 
-def keyhole_geometry(cx, y1, r1, y2, r2):
+def keyhole_geometry(
+    cx: float, y1: float, r1: float, y2: float, r2: float
+) -> tuple[Point, Point, Point, Point]:
     """Single-contour keyhole: big circle (y1,r1) joined to small circle (y2,r2)
     by vertical lines tangent to the small circle. Returns the four key points
     (svg y-down coords) plus the two shoulder points where circle meets line.
@@ -124,7 +177,7 @@ def keyhole_geometry(cx, y1, r1, y2, r2):
 
 
 # ---- SVG rendering ----
-def shape_to_svg(s):
+def shape_to_svg(s: Shape) -> str:
     if s["type"] == "rrect":
         return (
             f'<rect x="{s["x"]:.4f}" y="{s["y"]:.4f}" width="{s["w"]:.4f}" height="{s["h"]:.4f}" '
@@ -156,7 +209,7 @@ def shape_to_svg(s):
     raise ValueError(s["type"])
 
 
-def write_cut_svg(path, shapes):
+def write_cut_svg(path: str, shapes: list[Shape]) -> None:
     body = "\n  ".join(shape_to_svg(s) for s in shapes)
     svg = f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="{PLATE_W}in" height="{PLATE_H}in"
@@ -170,7 +223,7 @@ def write_cut_svg(path, shapes):
         f.write(svg)
 
 
-def write_preview_svg(path, shapes, pts):
+def write_preview_svg(path: str, shapes: list[Shape], pts: dict[str, Point]) -> None:
     body = "\n  ".join(shape_to_svg(s) for s in shapes)
     bx, by = b2p(0, 0)
     ref = (
@@ -222,14 +275,14 @@ def write_preview_svg(path, shapes, pts):
 
 # ---- DXF R12 rendering ----
 class DxfWriter:
-    def __init__(self):
-        self.lines = []
+    def __init__(self) -> None:
+        self.lines: list[str] = []
 
-    def add(self, code, value):
+    def add(self, code: int, value: str) -> None:
         self.lines.append(str(code))
         self.lines.append(str(value))
 
-    def line(self, x0, y0, x1, y1, layer="CUT"):
+    def line(self, x0: float, y0: float, x1: float, y1: float, layer: str = "CUT") -> None:
         self.add(0, "LINE")
         self.add(8, layer)
         self.add(10, f"{x0:.5f}")
@@ -239,7 +292,7 @@ class DxfWriter:
         self.add(21, f"{y1:.5f}")
         self.add(31, "0.0")
 
-    def circle(self, cx, cy, r, layer="CUT"):
+    def circle(self, cx: float, cy: float, r: float, layer: str = "CUT") -> None:
         self.add(0, "CIRCLE")
         self.add(8, layer)
         self.add(10, f"{cx:.5f}")
@@ -247,7 +300,15 @@ class DxfWriter:
         self.add(30, "0.0")
         self.add(40, f"{r:.5f}")
 
-    def arc(self, cx, cy, r, start_deg, end_deg, layer="CUT"):
+    def arc(
+        self,
+        cx: float,
+        cy: float,
+        r: float,
+        start_deg: float,
+        end_deg: float,
+        layer: str = "CUT",
+    ) -> None:
         self.add(0, "ARC")
         self.add(8, layer)
         self.add(10, f"{cx:.5f}")
@@ -257,7 +318,7 @@ class DxfWriter:
         self.add(50, f"{start_deg:.5f}")
         self.add(51, f"{end_deg:.5f}")
 
-    def text(self):
+    def text(self) -> str:
         # fmt: off
         # DXF is a flat stream of (group-code, value) pairs; keep them paired per line.
         header = ["0", "SECTION", "2", "HEADER",
@@ -274,15 +335,15 @@ class DxfWriter:
         return "\n".join(header + self.lines + footer) + "\n"
 
 
-def flip_y(y):
+def flip_y(y: float) -> float:
     """SVG uses y-down; DXF/CAD convention is y-up. Flip so 'up' stays up."""
     return PLATE_H - y
 
 
-def shape_to_dxf(s, w):
-    if s["type"] in ("rrect", "rect"):
+def shape_to_dxf(s: Shape, w: DxfWriter) -> None:
+    if s["type"] == "rrect" or s["type"] == "rect":
         x, y, ww, hh = s["x"], s["y"], s["w"], s["h"]
-        r = s.get("r", 0)
+        r = s["r"] if s["type"] == "rrect" else 0.0
         x0, x1 = x, x + ww
         y0, y1 = y, y + hh  # y0 = top (svg), y1 = bottom (svg)
         if r <= 0:
@@ -329,7 +390,7 @@ def shape_to_dxf(s, w):
         ls_f, rs_f = (ls[0], flip_y(ls[1])), (rs[0], flip_y(rs[1]))
         lb_f, rb_f = (lb[0], flip_y(lb[1])), (rb[0], flip_y(rb[1]))
 
-        def ang(center, pt):
+        def ang(center: Point, pt: Point) -> float:
             return math.degrees(math.atan2(pt[1] - center[1], pt[0] - center[0])) % 360
 
         # straight sides, tangent to the small circle
@@ -343,7 +404,7 @@ def shape_to_dxf(s, w):
     raise ValueError(s["type"])
 
 
-def write_dxf(path, shapes):
+def write_dxf(path: str, shapes: list[Shape]) -> None:
     w = DxfWriter()
     for s in shapes:
         shape_to_dxf(s, w)
