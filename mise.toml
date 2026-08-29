@@ -26,4 +26,4 @@ run = ["ruff format design.py", "ruff check --fix design.py"]
 
 [tasks.preview]
 description = "Rasterize the preview SVG to PNG (needs Inkscape from the Brewfile)"
-run = "inkscape --export-type=png --export-filename=transistor_clock_mount_PREVIEW.png transistor_clock_mount_PREVIEW.svg"
+run = "inkscape --export-type=png --export-filename=output/transistor_clock_mount_PREVIEW.png output/transistor_clock_mount_PREVIEW.svg"

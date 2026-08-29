@@ -6,26 +6,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A parametric generator for a single laser/CNC-cut acrylic wall-mount plate that holds a
 "transistor clock" PCB in a picture-frame reveal. `design.py` is the only source file; it
-emits three artifacts consumed by a CNC cutting service and by humans checking the layout.
+emits three artifacts into `output/` (committed, so layout changes show up in diffs)
+consumed by a CNC cutting service and by humans checking the layout. Reference material
+(the manual PDF, `nicks_clock.jpeg`) lives in `docs/`.
 
 ## Commands
 
 `mise` provisions the toolchain (`python`, `uv`, `ruff`, `ty`) — run `mise install` once.
 `uv`/`ruff`/`ty` versions are pinned in `mise.toml`.
 
-- `mise run build` — run `design.py`, regenerating `transistor_clock_mount_CUT.svg`,
-  `_PREVIEW.svg`, and `transistor_clock_mount.dxf`. Equivalent to `uv run design.py`.
+- `mise run build` — run `design.py`, regenerating `output/transistor_clock_mount_CUT.svg`,
+  `output/..._PREVIEW.svg`, and `output/transistor_clock_mount.dxf`. Equivalent to
+  `uv run design.py` (which creates `output/` if missing).
 - `mise run lint` — `ruff format --check` + `ruff check` on `design.py`.
 - `mise run fmt` — `ruff format` + `ruff check --fix` on `design.py`.
 - `mise run typecheck` — `ty check design.py`. Kept separate from `lint` because `ty` is
   pre-1.0 preview software; an upgrade quirk shouldn't block `build`.
-- `mise run preview` — rasterize `_PREVIEW.svg` to `_PREVIEW.png` via Inkscape
-  (`brew bundle` installs the Inkscape cask from the `Brewfile`).
+- `mise run preview` — rasterize `output/..._PREVIEW.svg` to `output/..._PREVIEW.png` via
+  Inkscape (`brew bundle` installs the Inkscape cask from the `Brewfile`).
 
-`design.py` uses only the standard library (`math` + `typing`); `uv run` needs no lockfile or
-`pip install`. Ruff config lives in `ruff.toml` (100-col lines; the DXF header list in
-`DxfWriter.text()` is fenced with `# fmt: off` to keep group-code/value pairs on one line).
-There are no tests — verification is visual (via `_PREVIEW.svg`/`.png`) plus `ty` for types.
+`design.py` uses only the standard library (`math`, `pathlib`, `typing`); `uv run` needs no
+lockfile or `pip install`. Ruff config lives in `ruff.toml` (100-col lines; the DXF header
+list in `DxfWriter.text()` is fenced with `# fmt: off` to keep group-code/value pairs on one
+line). There are no tests — verification is visual (via `output/..._PREVIEW.svg`/`.png`) plus
+`ty` for types.
 
 ## Architecture
 
@@ -65,8 +69,8 @@ hand-assembly play.
 
 Still a `PLACEHOLDER`: the cable pass-through (`CABLE_HOLE_BOARD_X`, and `CABLE_HOLE_BOARD_Y`
 which is derived from the bottom-left mount). When given a real measurement, update these and
-rerun `mise run build`. `transistor_clock_manual.pdf` and `IMG_5929.jpeg` are the reference
-material.
+rerun `mise run build`. `docs/transistor_clock_manual.pdf` and `docs/nicks_clock.jpeg` are
+the reference material.
 
 Design intent worth preserving: the reveal margin is uniform on all four sides, and keyholes
 sit centered in the left/right margin strips (outside the board's x-range) so a wall screw

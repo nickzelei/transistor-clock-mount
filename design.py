@@ -6,7 +6,11 @@ SVG (for preview) and DXF R12 (for the CNC service) from the same source.
 """
 
 import math
+from pathlib import Path
 from typing import Literal, TypedDict
+
+# Generated artifacts land here (committed, so diffs are reviewable).
+OUTPUT_DIR = Path(__file__).parent / "output"
 
 
 def mm(v: float) -> float:
@@ -414,8 +418,9 @@ def write_dxf(path: str, shapes: list[Shape]) -> None:
 
 if __name__ == "__main__":
     shapes, pts = build_shapes()
-    write_cut_svg("transistor_clock_mount_CUT.svg", shapes)
-    write_preview_svg("transistor_clock_mount_PREVIEW.svg", shapes, pts)
-    write_dxf("transistor_clock_mount.dxf", shapes)
+    OUTPUT_DIR.mkdir(exist_ok=True)
+    write_cut_svg(str(OUTPUT_DIR / "transistor_clock_mount_CUT.svg"), shapes)
+    write_preview_svg(str(OUTPUT_DIR / "transistor_clock_mount_PREVIEW.svg"), shapes, pts)
+    write_dxf(str(OUTPUT_DIR / "transistor_clock_mount.dxf"), shapes)
     print(f"Plate size: {PLATE_W}in x {PLATE_H}in")
-    print("Wrote CUT.svg, PREVIEW.svg, and .dxf")
+    print(f"Wrote CUT.svg, PREVIEW.svg, and .dxf to {OUTPUT_DIR}/")
