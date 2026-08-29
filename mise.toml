@@ -1,0 +1,11 @@
+[tools]
+# design.py uses only the Python standard library (math); any modern 3.x works.
+python = "3.12"
+
+[tasks.build]
+description = "Regenerate the CUT.svg, PREVIEW.svg, and .dxf from design.py"
+run = "python3 design.py"
+
+[tasks.preview]
+description = "Rasterize the preview SVG to PNG (needs Inkscape from the Brewfile)"
+run = "inkscape --export-type=png --export-filename=transistor_clock_mount_PREVIEW.png transistor_clock_mount_PREVIEW.svg"
