@@ -61,7 +61,7 @@ class Keyhole(TypedDict):
     cx: float
     y1: float  # entry-circle center y
     r1: float  # entry-circle radius
-    y2: float  # narrow-slot resting-point y
+    y2: float  # narrow-slot resting-point y (y2 < y1 = slot above entry = gravity-fed)
     r2: float  # narrow-slot radius
 
 
@@ -72,9 +72,6 @@ Shape = RRect | Rect | Circle | VSlot | Keyhole
 # Physical board measures 254 mm x 287 mm.
 BOARD_W, BOARD_H = mm(254), mm(287)
 # Uniform margin on all four sides for a clean, picture-frame look.
-# Keyholes live in the LEFT/RIGHT margin strips (which run the board's full
-# height) rather than stealing extra height from the top, so the reveal
-# around the board stays the same width on every side.
 MARGIN = 0.75
 MARGIN_LEFT = MARGIN_RIGHT = MARGIN_TOP = MARGIN_BOTTOM = MARGIN
 PLATE_W = BOARD_W + MARGIN_LEFT + MARGIN_RIGHT
@@ -104,11 +101,15 @@ CABLE_HOLE_D = 0.5
 CABLE_HOLE_BOARD_X = 0.4
 CABLE_HOLE_BOARD_Y = BOARD_H - 0.4
 
-# Keyholes sit centered in the left/right margin strips, clear of the board
-# footprint entirely (no risk of the wall screw reaching board components).
-KEYHOLE_Y = 3.0  # plate-relative y of the large entry circle center
+# Keyholes sit INSIDE the board frame: same x-columns as the top mount holes
+# but with a single symmetric edge inset (not the mount holes' measured
+# left/right asymmetry), dropped just below the top holes. Oriented
+# entry-circle-DOWN so the plate drops onto the wall screws under gravity and
+# the screw shanks ride UP into the narrow resting slots.
+KEYHOLE_EDGE_INSET = mm(45)  # board-relative x inset, identical on both sides
+KEYHOLE_REST_BELOW_TOP = 0.75  # narrow resting slot this far below the top mount-hole centers
 KEYHOLE_ENTRY_D = 0.4
-KEYHOLE_SLOT_LEN = 0.55  # from entry circle center down to narrow-slot resting point
+KEYHOLE_SLOT_LEN = 0.55  # entry-circle center sits this far below the resting point
 KEYHOLE_SLOT_W = 0.15
 
 
@@ -136,18 +137,22 @@ def build_shapes() -> tuple[list[Shape], dict[str, Point]]:
     cab = b2p(CABLE_HOLE_BOARD_X, CABLE_HOLE_BOARD_Y)
     shapes.append({"type": "circle", "cx": cab[0], "cy": cab[1], "r": CABLE_HOLE_D / 2})
 
-    # Keyholes centered in the left/right margin strips (outside the board's
-    # x-range entirely), so they never land behind board components.
-    kx_l = MARGIN_LEFT / 2
-    kx_r = PLATE_W - MARGIN_RIGHT / 2
-    for kx in (kx_l, kx_r):
+    # Keyholes inside the board frame: symmetric x-inset from the board's side
+    # edges, resting slot dropped below the (shared-y) top mount holes, entry
+    # circle a further KEYHOLE_SLOT_LEN below that so the shank slots upward
+    # under gravity.
+    key_rest_yb = MOUNT_HOLES["tl"][1] + KEYHOLE_REST_BELOW_TOP
+    key_entry_yb = key_rest_yb + KEYHOLE_SLOT_LEN
+    for kx_b in (KEYHOLE_EDGE_INSET, BOARD_W - KEYHOLE_EDGE_INSET):
+        kcx, k_entry = b2p(kx_b, key_entry_yb)
+        _, k_rest = b2p(kx_b, key_rest_yb)
         shapes.append(
             {
                 "type": "keyhole",
-                "cx": kx,
-                "y1": KEYHOLE_Y,
+                "cx": kcx,
+                "y1": k_entry,  # entry circle (lower)
                 "r1": KEYHOLE_ENTRY_D / 2,
-                "y2": KEYHOLE_Y + KEYHOLE_SLOT_LEN,
+                "y2": k_rest,  # narrow resting point (upper)
                 "r2": KEYHOLE_SLOT_W / 2,
             }
         )
@@ -158,8 +163,8 @@ def build_shapes() -> tuple[list[Shape], dict[str, Point]]:
         "bl": bl,
         "br": br,
         "cable": cab,
-        "key_l": (kx_l, KEYHOLE_Y),
-        "key_r": (kx_r, KEYHOLE_Y),
+        "key_l": b2p(KEYHOLE_EDGE_INSET, key_entry_yb),
+        "key_r": b2p(BOARD_W - KEYHOLE_EDGE_INSET, key_entry_yb),
     }
     return shapes, refpts
 
@@ -167,17 +172,20 @@ def build_shapes() -> tuple[list[Shape], dict[str, Point]]:
 def keyhole_geometry(
     cx: float, y1: float, r1: float, y2: float, r2: float
 ) -> tuple[Point, Point, Point, Point]:
-    """Single-contour keyhole: big circle (y1,r1) joined to small circle (y2,r2)
-    by vertical lines tangent to the small circle. Returns the four key points
-    (svg y-down coords) plus the two shoulder points where circle meets line.
-    Requires r1 > r2 and y2 > y1."""
+    """Single-contour keyhole: entry circle (y1,r1) joined to the narrow slot
+    end (y2,r2) by two vertical lines tangent to the small circle. Returns the
+    two shoulder points (entry circle meets the tangent lines) then the two
+    slot-end points, all in svg y-down coords. Works with the narrow slot
+    either below (y2 > y1) or above (y2 < y1) the entry circle. Requires
+    r1 > r2."""
+    direction = 1.0 if y2 > y1 else -1.0
     shoulder_dy = math.sqrt(r1 * r1 - r2 * r2)
-    shoulder_y = y1 + shoulder_dy
+    shoulder_y = y1 + direction * shoulder_dy
     left_shoulder = (cx - r2, shoulder_y)
     right_shoulder = (cx + r2, shoulder_y)
-    left_bottom = (cx - r2, y2)
-    right_bottom = (cx + r2, y2)
-    return left_shoulder, right_shoulder, left_bottom, right_bottom
+    left_end = (cx - r2, y2)
+    right_end = (cx + r2, y2)
+    return left_shoulder, right_shoulder, left_end, right_end
 
 
 # ---- SVG rendering ----
@@ -204,10 +212,15 @@ def shape_to_svg(s: Shape) -> str:
         )
         return f'<path d="{d}" />'
     if s["type"] == "keyhole":
-        ls, rs, lb, rb = keyhole_geometry(s["cx"], s["y1"], s["r1"], s["y2"], s["r2"])
+        ls, rs, lend, rend = keyhole_geometry(s["cx"], s["y1"], s["r1"], s["y2"], s["r2"])
+        # sweep 1 (CW on screen) when the narrow slot is below the entry circle,
+        # 0 when it's above — keeps the single contour's winding consistent.
+        sweep = 1 if s["y2"] > s["y1"] else 0
         d = (
-            f"M {ls[0]:.4f},{ls[1]:.4f} A {s['r1']:.4f},{s['r1']:.4f} 0 1 1 {rs[0]:.4f},{rs[1]:.4f} "
-            f"L {rb[0]:.4f},{rb[1]:.4f} A {s['r2']:.4f},{s['r2']:.4f} 0 0 1 {lb[0]:.4f},{lb[1]:.4f} Z"
+            f"M {ls[0]:.4f},{ls[1]:.4f} "
+            f"A {s['r1']:.4f},{s['r1']:.4f} 0 1 {sweep} {rs[0]:.4f},{rs[1]:.4f} "
+            f"L {rend[0]:.4f},{rend[1]:.4f} "
+            f"A {s['r2']:.4f},{s['r2']:.4f} 0 0 {sweep} {lend[0]:.4f},{lend[1]:.4f} Z"
         )
         return f'<path d="{d}" />'
     raise ValueError(s["type"])
@@ -388,24 +401,30 @@ def shape_to_dxf(s: Shape, w: DxfWriter) -> None:
         return
     if s["type"] == "keyhole":
         cx, y1, r1, y2, r2 = s["cx"], s["y1"], s["r1"], s["y2"], s["r2"]
-        ls, rs, lb, rb = keyhole_geometry(cx, y1, r1, y2, r2)
+        ls, rs, lend, rend = keyhole_geometry(cx, y1, r1, y2, r2)
         c1 = (cx, flip_y(y1))
         c2 = (cx, flip_y(y2))
         ls_f, rs_f = (ls[0], flip_y(ls[1])), (rs[0], flip_y(rs[1]))
-        lb_f, rb_f = (lb[0], flip_y(lb[1])), (rb[0], flip_y(rb[1]))
+        lend_f, rend_f = (lend[0], flip_y(lend[1])), (rend[0], flip_y(rend[1]))
 
         def ang(center: Point, pt: Point) -> float:
             return math.degrees(math.atan2(pt[1] - center[1], pt[0] - center[0])) % 360
 
         # straight sides, tangent to the small circle
-        w.line(*ls_f, *lb_f)
-        w.line(*rb_f, *rs_f)
-        # top cap: major arc (over the top) from right-shoulder to left-shoulder
-        w.arc(c1[0], c1[1], r1, ang(c1, rs_f), ang(c1, ls_f))
-        # bottom cap: semicircle (under the bottom). DXF arcs sweep CCW, so go
-        # left-bottom -> right-bottom (180 -> 360), passing through 270 (the
-        # bottom). The reverse order sweeps the top half and pinches the slot.
-        w.arc(c2[0], c2[1], r2, ang(c2, lb_f), ang(c2, rb_f))
+        w.line(*ls_f, *lend_f)
+        w.line(*rend_f, *rs_f)
+        # DXF arcs sweep CCW from start to end. The entry-circle cap is the
+        # major arc away from the slot; the slot cap is the semicircle away
+        # from the entry circle. Swapping start/end args flips which half each
+        # sweep covers, so the two orientations mirror each other.
+        if y2 > y1:
+            # narrow slot below the entry circle (svg y-down)
+            w.arc(c1[0], c1[1], r1, ang(c1, rs_f), ang(c1, ls_f))
+            w.arc(c2[0], c2[1], r2, ang(c2, lend_f), ang(c2, rend_f))
+        else:
+            # narrow slot above the entry circle (gravity-fed): mirror image
+            w.arc(c1[0], c1[1], r1, ang(c1, ls_f), ang(c1, rs_f))
+            w.arc(c2[0], c2[1], r2, ang(c2, rend_f), ang(c2, lend_f))
         return
     raise ValueError(s["type"])
 

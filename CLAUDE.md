@@ -72,6 +72,9 @@ which is derived from the bottom-left mount). When given a real measurement, upd
 rerun `mise run build`. `docs/transistor_clock_manual.pdf` and `docs/nicks_clock.jpeg` are
 the reference material.
 
-Design intent worth preserving: the reveal margin is uniform on all four sides, and keyholes
-sit centered in the left/right margin strips (outside the board's x-range) so a wall screw
-can never reach board components.
+Design intent worth preserving: the reveal margin is uniform on all four sides. Keyholes sit
+INSIDE the board frame, in the same x-columns as the top mount holes but with one symmetric
+edge inset (`KEYHOLE_EDGE_INSET`, not the mount holes' measured L/R asymmetry), dropped just
+below the top holes. They are oriented entry-circle-DOWN (`y2 < y1` in the `Keyhole` dict) so
+the plate drops onto the wall screws under gravity and the shanks ride up into the narrow
+resting slots; `keyhole_geometry()` and both render branches handle either orientation.
