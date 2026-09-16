@@ -48,14 +48,6 @@ class Circle(TypedDict):
     r: float
 
 
-class VSlot(TypedDict):
-    type: Literal["vslot"]
-    cx: float
-    cy: float
-    w: float  # slot width, perpendicular to travel
-    len: float  # total length including the rounded ends
-
-
 class Keyhole(TypedDict):
     type: Literal["keyhole"]
     cx: float
@@ -65,7 +57,7 @@ class Keyhole(TypedDict):
     r2: float  # narrow-slot radius
 
 
-Shape = RRect | Rect | Circle | VSlot | Keyhole
+Shape = RRect | Rect | Circle | Keyhole
 
 
 # ---- Parameters (inches) ----
@@ -89,10 +81,9 @@ MOUNT_HOLES = {
     "br": (BOARD_W - mm(31.5), BOARD_H - mm(11)),
 }
 
-# PCB holes are 4 mm and the kit screws are M4; the plate uses M4-clearance-wide
-# vertical slots so the board can shift slightly during hand assembly.
-SLOT_WIDTH = mm(4.5)  # ~0.177" M4 clearance (perpendicular to travel)
-SLOT_LENGTH = 0.75  # total slot length including rounded ends
+# PCB holes are 4 mm and the kit screws are M4; the plate cuts plain
+# M4-clearance circles (confirmed fit on the physical hardhoard cut, 2026-09-14).
+MOUNT_HOLE_D = mm(4.5)  # ~0.177" M4 clearance
 
 CABLE_HOLE_D = 0.5
 # Cable pass-through tucked into the board's bottom-left corner: center 0.4" in
@@ -132,7 +123,7 @@ def build_shapes() -> tuple[list[Shape], dict[str, Point]]:
     bl = b2p(*MOUNT_HOLES["bl"])
     br = b2p(*MOUNT_HOLES["br"])
     for cx, cy in (tl, tr, bl, br):
-        shapes.append({"type": "vslot", "cx": cx, "cy": cy, "w": SLOT_WIDTH, "len": SLOT_LENGTH})
+        shapes.append({"type": "circle", "cx": cx, "cy": cy, "r": MOUNT_HOLE_D / 2})
 
     cab = b2p(CABLE_HOLE_BOARD_X, CABLE_HOLE_BOARD_Y)
     shapes.append({"type": "circle", "cx": cab[0], "cy": cab[1], "r": CABLE_HOLE_D / 2})
@@ -201,16 +192,6 @@ def shape_to_svg(s: Shape) -> str:
         )
     if s["type"] == "circle":
         return f'<circle cx="{s["cx"]:.4f}" cy="{s["cy"]:.4f}" r="{s["r"]:.4f}" />'
-    if s["type"] == "vslot":
-        r = s["w"] / 2
-        top = s["cy"] - s["len"] / 2 + r
-        bot = s["cy"] + s["len"] / 2 - r
-        x0, x1 = s["cx"] - r, s["cx"] + r
-        d = (
-            f"M {x0:.4f},{top:.4f} A {r:.4f},{r:.4f} 0 0 1 {x1:.4f},{top:.4f} "
-            f"L {x1:.4f},{bot:.4f} A {r:.4f},{r:.4f} 0 0 1 {x0:.4f},{bot:.4f} Z"
-        )
-        return f'<path d="{d}" />'
     if s["type"] == "keyhole":
         ls, rs, lend, rend = keyhole_geometry(s["cx"], s["y1"], s["r1"], s["y2"], s["r2"])
         # sweep 1 (CW on screen) when the narrow slot is below the entry circle,
@@ -383,21 +364,6 @@ def shape_to_dxf(s: Shape, w: DxfWriter) -> None:
         return
     if s["type"] == "circle":
         w.circle(s["cx"], flip_y(s["cy"]), s["r"])
-        return
-    if s["type"] == "vslot":
-        r = s["w"] / 2
-        cx, cy = s["cx"], s["cy"]
-        top = cy - s["len"] / 2 + r  # svg-y of top arc center
-        bot = cy + s["len"] / 2 - r  # svg-y of bottom arc center
-        x0, x1 = cx - r, cx + r
-        # straight sides
-        w.line(x0, flip_y(top), x0, flip_y(bot))
-        w.line(x1, flip_y(bot), x1, flip_y(top))
-        # end caps (half circles) in flipped (y-up) coords
-        w.arc(
-            cx, flip_y(top), r, 0, 180
-        )  # top cap (svg-up = flipped-y up = angles 0-180 is upper half)
-        w.arc(cx, flip_y(bot), r, 180, 360)  # bottom cap
         return
     if s["type"] == "keyhole":
         cx, y1, r1, y2, r2 = s["cx"], s["y1"], s["r1"], s["y2"], s["r2"]

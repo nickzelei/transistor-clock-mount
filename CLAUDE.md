@@ -34,7 +34,7 @@ line). There are no tests — verification is visual (via `output/..._PREVIEW.sv
 ## Architecture
 
 Geometry is defined **once** in `build_shapes()` as a flat list of primitive dicts, each a
-`TypedDict` (`RRect`, `Rect`, `Circle`, `VSlot`, `Keyhole`) tagged by a `Literal` `"type"`
+`TypedDict` (`RRect`, `Rect`, `Circle`, `Keyhole`) tagged by a `Literal` `"type"`
 field and unioned as `Shape`. `shape_to_svg()` and `shape_to_dxf()` dispatch on that tag with
 `if s["type"] == ...` chains (which `ty` narrows — `in (...)` tuples do NOT narrow, so keep
 the `==` form). Adding a feature means editing `build_shapes()` and, for a new primitive,
@@ -56,7 +56,7 @@ Three outputs, same shape list:
   (origin = plate top-left). `b2p()` converts by adding the margins.
 - SVG is **y-down**; DXF/CAD is **y-up**. `shape_to_dxf()` builds points in SVG y-down space
   and calls `flip_y()` at emit time. DXF arc angles are CCW in the flipped (y-up) frame — the
-  angle bookkeeping in the `vslot`/`keyhole`/`rrect` DXF branches depends on this.
+  angle bookkeeping in the `keyhole`/`rrect` DXF branches depends on this.
 
 ## Measured vs. placeholder dimensions
 
@@ -64,8 +64,9 @@ The board outline (`BOARD_W`/`BOARD_H` = 254 mm x 287 mm) and the four `MOUNT_HO
 are measured from the physical board (2026-08-29) and are no longer placeholders. The four
 holes are asymmetric, so each center is listed explicitly in the `MOUNT_HOLES` dict in
 board-relative inches; the `mm()` helper converts the tape-measure numbers. PCB holes are
-4 mm and the kit standoff screws are M4; the plate cuts M4-clearance-wide (`SLOT_WIDTH`)
-vertical slots at those centers for hand-assembly play.
+4 mm and the kit standoff screws are M4; the plate cuts plain M4-clearance circles
+(`MOUNT_HOLE_D`) at those centers — an earlier vertical-slot design was dropped after a real
+hardhoard cut showed the slot's long axis made hand-assembly alignment harder, not easier.
 
 Still a `PLACEHOLDER`: the cable pass-through (`CABLE_HOLE_BOARD_X`, and `CABLE_HOLE_BOARD_Y`
 which is derived from the bottom-left mount). When given a real measurement, update these and
