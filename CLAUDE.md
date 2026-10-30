@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A parametric generator for a single laser/CNC-cut acrylic wall-mount plate that holds a
+A parametric generator for a single laser/CNC-cut wall-mount plate that holds a
 "transistor clock" PCB in a picture-frame reveal. `design.py` is the only source file; it
 emits three artifacts into `output/` (committed, so layout changes show up in diffs)
 consumed by a CNC cutting service and by humans checking the layout. Reference material

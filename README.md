@@ -1,7 +1,17 @@
 # transistor-clock-mount
 
-A parametric generator for a single laser/CNC-cut acrylic wall-mount plate that
+A parametric generator for a single laser/CNC-cut wall-mount plate that
 holds a "transistor clock" PCB from [kabtronics](https://kabtronics.com) in a picture-frame reveal.
+
+<p align="center">
+  <img src="docs/clock_mounted.jpeg" alt="Transistor clock mounted on the wall plate" height="420">
+  <img src="docs/mount.jpeg" alt="The cut mount plate, showing keyholes, mount holes, and cable pass-through" height="420">
+</p>
+
+The finished clock on the wall (left), and the bare cut plate (right). The plate can
+be cut from any sheet material; this one is anodized aluminum. You can see
+the two keyholes for the wall screws, the four M4 standoff holes, and the cable
+pass-through in the bottom-left corner.
 
 `design.py` is the only source file. It builds the plate geometry once and emits
 three artifacts into `output/` (committed, so layout changes show up in diffs):
