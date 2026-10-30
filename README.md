@@ -1,4 +1,4 @@
-# transistor-clock-mount
+# CNC-cut Transistor Clock Mount Plate
 
 A parametric generator for a single laser/CNC-cut wall-mount plate that
 holds a "transistor clock" PCB from [kabtronics](https://kabtronics.com) in a picture-frame reveal.
